@@ -1,4 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { getCurrentUser, logoutAccount } from './api/auth.js'
+import { getApiHealth } from './api/health.js'
+import AdminWorkspace from './components/AdminWorkspace.jsx'
+import AuthScreen from './components/AuthScreen.jsx'
+import BookingManager from './components/BookingManager.jsx'
+import LoadManager from './components/LoadManager.jsx'
+import NotificationsMenu from './components/NotificationsMenu.jsx'
+import TransporterWorkspace from './components/TransporterWorkspace.jsx'
 import './App.css'
 
 function Icon({ name, size = 20 }) {
@@ -34,26 +42,78 @@ function Icon({ name, size = 20 }) {
 }
 
 function App() {
-  const [mode, setMode] = useState('trucks')
-  const [pickup, setPickup] = useState('')
-  const [delivery, setDelivery] = useState('')
-  const [search, setSearch] = useState(null)
+  const [apiStatus, setApiStatus] = useState('checking')
+  const [session, setSession] = useState({ status: 'checking', user: null })
+  const [sessionError, setSessionError] = useState('')
+  const [bookingRefreshKey, setBookingRefreshKey] = useState(0)
   const today = new Intl.DateTimeFormat('en-US', {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
   }).format(new Date())
 
-  const swapLocations = () => {
-    setPickup(delivery)
-    setDelivery(pickup)
-    setSearch(null)
+  useEffect(() => {
+    let isCurrent = true
+
+    Promise.all([getApiHealth(), getCurrentUser()])
+      .then(([, user]) => {
+        if (!isCurrent) return
+        setApiStatus('connected')
+        setSession({ status: user ? 'authenticated' : 'anonymous', user })
+      })
+      .catch((error) => {
+        if (!isCurrent) return
+        console.error('Failed to initialize the user session:', error)
+        setApiStatus('unavailable')
+        setSession({ status: 'unavailable', user: null })
+      })
+
+    return () => {
+      isCurrent = false
+    }
+  }, [])
+
+  const handleAuthenticated = (user) => {
+    setApiStatus('connected')
+    setSession({ status: 'authenticated', user })
   }
 
-  const handleSubmit = (event) => {
-    event.preventDefault()
-    setSearch({ mode, pickup: pickup.trim(), delivery: delivery.trim() })
+  const handleBookingCreated = () => {
+    setBookingRefreshKey((current) => current + 1)
   }
+
+  const handleLogout = async () => {
+    setSessionError('')
+    try {
+      await logoutAccount()
+      setSession({ status: 'anonymous', user: null })
+    } catch (error) {
+      console.error('Sign out failed:', error)
+      setSessionError('Unable to sign out. Please try again.')
+    }
+  }
+
+  if (session.status === 'checking') {
+    return <main className="auth-loading" role="status">Connecting to Trucklink…</main>
+  }
+
+  if (session.status !== 'authenticated') {
+    return <AuthScreen apiStatus={apiStatus} onAuthenticated={handleAuthenticated} />
+  }
+
+  const userName = session.user.fullName
+  const firstName = userName.split(/\s+/)[0]
+  const userInitials = userName
+    .split(/\s+/)
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
+  const accountLabel = session.user.role === 'transporter'
+    ? 'Transporter account'
+    : session.user.role === 'admin'
+      ? 'Admin account'
+      : 'Shipper account'
 
   return (
     <div className="app-shell">
@@ -64,10 +124,25 @@ function App() {
         </a>
         <span className="sidebar-label">WORKSPACE</span>
         <nav className="side-nav">
-          <a className="side-link active" href="#overview"><Icon name="grid" /><span>Overview</span></a>
-          <a className="side-link" href="#bookings"><Icon name="package" /><span>My bookings</span><span className="nav-count">4</span></a>
-          <a className="side-link" href="#find-loads"><Icon name="truck" /><span>Find a truck</span></a>
-          <a className="side-link" href="#activity"><Icon name="chart" /><span>Activity</span></a>
+          {session.user.role === 'admin'
+            ? (
+              <>
+                <a className="side-link active" href="#admin-analytics"><Icon name="chart" /><span>Analytics</span></a>
+                <a className="side-link" href="#admin-loads"><Icon name="package" /><span>Loads</span></a>
+                <a className="side-link" href="#admin-users"><Icon name="grid" /><span>Users</span></a>
+                <a className="side-link" href="#admin-bookings"><Icon name="package" /><span>Bookings</span></a>
+                <a className="side-link" href="#admin-payments"><Icon name="check" /><span>Payments</span></a>
+                <a className="side-link" href="#admin-transporters"><Icon name="truck" /><span>Transporters</span></a>
+              </>
+            )
+            : (
+              <>
+                <a className="side-link active" href="#overview"><Icon name="grid" /><span>Overview</span></a>
+                <a className="side-link" href="#bookings"><Icon name="package" /><span>My bookings</span></a>
+                <a className="side-link" href="#find-loads"><Icon name="truck" /><span>Find a truck</span></a>
+                <a className="side-link" href="#activity"><Icon name="chart" /><span>Activity</span></a>
+              </>
+            )}
         </nav>
         <div className="sidebar-bottom">
           <div className="support-card">
@@ -76,10 +151,11 @@ function App() {
             <p>Our logistics team is here to help.</p>
             <a href="mailto:support@trucklink.example">Contact support <Icon name="arrow" size={15} /></a>
           </div>
-          <button className="profile-button" type="button">
-            <span className="avatar">JD</span>
-            <span className="profile-copy"><strong>Jordan Davis</strong><small>Business account</small></span>
-            <span className="profile-dots">···</span>
+          {sessionError && <p className="session-error" role="alert">{sessionError}</p>}
+          <button className="profile-button" type="button" onClick={handleLogout} aria-label="Sign out">
+            <span className="avatar">{userInitials}</span>
+            <span className="profile-copy"><strong>{userName}</strong><small>{accountLabel} · Sign out</small></span>
+            <span className="profile-dots">↪</span>
           </button>
         </div>
       </aside>
@@ -89,23 +165,38 @@ function App() {
           <div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>Overview</strong></div>
           <div className="topbar-actions">
             <span className="today-label">{today}</span>
-            <button type="button" className="icon-button notification-button" aria-label="Notifications">
-              <Icon name="bell" size={19} /><span className="notification-dot" />
-            </button>
-            <button className="mobile-profile" type="button" aria-label="Jordan Davis profile"><span className="avatar">JD</span></button>
+            <NotificationsMenu role={session.user.role} />
+            <button className="mobile-profile" type="button" aria-label="Sign out" onClick={handleLogout}><span className="avatar">{userInitials}</span></button>
           </div>
         </header>
 
         <section className="welcome-row">
           <div>
-            <div className="eyebrow"><span className="status-dot" /> YOUR LOGISTICS, CONNECTED</div>
-            <h1>Good morning, Jordan <span className="wave">✳</span></h1>
-            <p className="welcome-subtitle">Move your business forward. What are you shipping today?</p>
+            <div className={`eyebrow api-status api-status-${apiStatus}`} role="status" aria-live="polite">
+              <span className="status-dot" />
+              {apiStatus === 'checking'
+                ? 'CONNECTING TO API'
+                : apiStatus === 'connected'
+                  ? 'API CONNECTED'
+                  : 'API UNAVAILABLE · START BACKEND'}
+            </div>
+            <h1>{session.user.role === 'admin' ? 'Platform administration' : `Good morning, ${firstName}`} <span className="wave">✳</span></h1>
+            <p className="welcome-subtitle">
+              {session.user.role === 'admin'
+                ? 'Review accounts, monitor shipments, and manage transporter verification.'
+                : 'Move your business forward. What are you shipping today?'}
+            </p>
           </div>
-          <a href="#bookings" className="outline-action"><Icon name="package" size={17} /> View my bookings</a>
+          <a
+            href={session.user.role === 'admin' ? '#admin-transporters' : '#bookings'}
+            className="outline-action"
+          >
+            <Icon name={session.user.role === 'admin' ? 'truck' : 'package'} size={17} />
+            {session.user.role === 'admin' ? 'Review transporters' : 'View my bookings'}
+          </a>
         </section>
 
-        <section className="stats-grid" aria-label="Booking summary">
+        {session.user.role !== 'admin' && <section className="stats-grid" aria-label="Booking summary">
           <article className="stat-card">
             <div className="stat-top"><span>Active shipments</span><span className="stat-icon green"><Icon name="truck" size={18} /></span></div>
             <div className="stat-value">08 <span className="stat-change">+2 this week</span></div>
@@ -121,87 +212,45 @@ function App() {
             <div className="stat-value">24 <span className="stat-change">+12.5%</span></div>
             <div className="stat-foot"><span className="progress-track"><i /></span><span>Great pace!</span></div>
           </article>
-        </section>
+        </section>}
 
-        <section className="booking-layout" id="find-loads">
-          <div className="booking-card">
-            <div className="booking-heading">
-              <div>
-                <span className="section-kicker">GET STARTED</span>
-                <h2>Make your next move</h2>
-                <p>Find the right connection for your next shipment.</p>
-              </div>
-              <span className="booking-illustration"><Icon name="truck" size={27} /></span>
-            </div>
+        {session.user.role === 'admin'
+          ? <AdminWorkspace />
+          : (
+            <section className="booking-layout" id="find-loads">
+              {session.user.role === 'transporter'
+                ? <TransporterWorkspace />
+                : <LoadManager role={session.user.role} onBookingCreated={handleBookingCreated} />}
 
-            <div className="mode-tabs" role="tablist" aria-label="Choose what you need">
-              <button type="button" role="tab" aria-selected={mode === 'trucks'} className={mode === 'trucks' ? 'mode-tab selected' : 'mode-tab'} onClick={() => { setMode('trucks'); setSearch(null) }}>
-                <Icon name="truck" size={17} /> I need a truck
-              </button>
-              <button type="button" role="tab" aria-selected={mode === 'loads'} className={mode === 'loads' ? 'mode-tab selected' : 'mode-tab'} onClick={() => { setMode('loads'); setSearch(null) }}>
-                <Icon name="package" size={17} /> I have a truck
-              </button>
-            </div>
+              <aside className="route-card" aria-label="How it works">
+                <div className="route-card-top"><span className="live-tag"><i /> BUILT FOR THE LONG HAUL</span><span className="route-number">01 / 03</span></div>
+                <div className="route-art">
+                  <svg viewBox="0 0 380 160" role="img" aria-label="A truck traveling along a route">
+                    <path className="road-line" d="M23 119 C83 123 67 53 131 67 S197 144 248 93 S311 49 359 52" />
+                    <path className="road-dash" d="M23 119 C83 123 67 53 131 67 S197 144 248 93 S311 49 359 52" />
+                    <circle className="route-node start-node" cx="23" cy="119" r="7" />
+                    <circle className="route-node end-node" cx="359" cy="52" r="7" />
+                    <g className="route-truck" transform="translate(165 73)">
+                      <rect x="0" y="4" width="37" height="23" rx="4" />
+                      <path d="M37 11h13l9 9v7H37z" />
+                      <circle cx="13" cy="30" r="5" /><circle cx="47" cy="30" r="5" />
+                      <path className="truck-window" d="M41 14h7l6 6H41z" />
+                    </g>
+                    <text x="15" y="146">PICKUP</text><text x="322" y="30">DELIVERY</text>
+                  </svg>
+                </div>
+                <div className="route-card-bottom">
+                  <div><span className="route-step">THE TRUCKLINK WAY</span><h3>From pickup to delivered.</h3><p>One simple place to book, track, and manage every move.</p></div>
+                  <span className="step-arrow"><Icon name="arrow" size={18} /></span>
+                </div>
+              </aside>
+            </section>
+          )}
 
-            <form className="route-form" onSubmit={handleSubmit}>
-              <div className="location-fields">
-                <label className="location-field">
-                  <span className="field-label">PICKUP LOCATION</span>
-                  <span className="input-wrap"><span className="location-dot pickup-dot" /><input value={pickup} onChange={(event) => { setPickup(event.target.value); setSearch(null) }} placeholder="City, state or ZIP" required aria-label="Pickup location" /></span>
-                </label>
-                <button type="button" className="swap-button" onClick={swapLocations} aria-label="Swap pickup and delivery locations"><Icon name="swap" size={17} /></button>
-                <label className="location-field">
-                  <span className="field-label">DELIVERY LOCATION</span>
-                  <span className="input-wrap"><span className="location-dot delivery-dot" /><input value={delivery} onChange={(event) => { setDelivery(event.target.value); setSearch(null) }} placeholder="City, state or ZIP" required aria-label="Delivery location" /></span>
-                </label>
-              </div>
-              <div className="form-bottom">
-                <span className="route-hint"><Icon name="clock" size={16} /> No commitment. Compare options first.</span>
-                <button className="search-button" type="submit">{mode === 'trucks' ? 'Find trucks' : 'Search loads'} <Icon name="arrow" size={17} /></button>
-              </div>
-            </form>
+        {session.user.role !== 'admin' && (
+          <BookingManager role={session.user.role} refreshKey={bookingRefreshKey} />
+        )}
 
-            {search && (
-              <div className="search-feedback" role="status">
-                <span className="feedback-icon"><Icon name="check" size={16} /></span>
-                <span><strong>{search.mode === 'trucks' ? 'Route ready to match' : 'Load search ready'}</strong><small>{search.pickup} <span>→</span> {search.delivery}</small></span>
-                <button type="button" onClick={() => setSearch(null)} aria-label="Dismiss search confirmation">×</button>
-              </div>
-            )}
-          </div>
-
-          <aside className="route-card" aria-label="How it works">
-            <div className="route-card-top"><span className="live-tag"><i /> BUILT FOR THE LONG HAUL</span><span className="route-number">01 / 03</span></div>
-            <div className="route-art">
-              <svg viewBox="0 0 380 160" role="img" aria-label="A truck traveling along a route">
-                <path className="road-line" d="M23 119 C83 123 67 53 131 67 S197 144 248 93 S311 49 359 52" />
-                <path className="road-dash" d="M23 119 C83 123 67 53 131 67 S197 144 248 93 S311 49 359 52" />
-                <circle className="route-node start-node" cx="23" cy="119" r="7" />
-                <circle className="route-node end-node" cx="359" cy="52" r="7" />
-                <g className="route-truck" transform="translate(165 73)">
-                  <rect x="0" y="4" width="37" height="23" rx="4" />
-                  <path d="M37 11h13l9 9v7H37z" />
-                  <circle cx="13" cy="30" r="5" /><circle cx="47" cy="30" r="5" />
-                  <path className="truck-window" d="M41 14h7l6 6H41z" />
-                </g>
-                <text x="15" y="146">PICKUP</text><text x="322" y="30">DELIVERY</text>
-              </svg>
-            </div>
-            <div className="route-card-bottom">
-              <div><span className="route-step">THE TRUCKLINK WAY</span><h3>From pickup to delivered.</h3><p>One simple place to book, track, and manage every move.</p></div>
-              <span className="step-arrow"><Icon name="arrow" size={18} /></span>
-            </div>
-          </aside>
-        </section>
-
-        <section className="recent-section" id="bookings">
-          <div className="recent-heading"><div><span className="section-kicker">A QUICK LOOK</span><h2>Recent shipments</h2></div><a href="#bookings">View all bookings <Icon name="arrow" size={15} /></a></div>
-          <div className="shipment-table">
-            <div className="shipment-row table-head"><span>SHIPMENT</span><span>ROUTE</span><span>STATUS</span><span>ETA</span><span /></div>
-            <div className="shipment-row"><span className="shipment-id"><span className="shipment-icon"><Icon name="package" size={16} /></span><span><strong>TL-28491</strong><small>Full truckload · 12 pallets</small></span></span><span className="shipment-route">Chicago, IL <b>→</b> Nashville, TN</span><span><span className="shipment-status transit"><i /> In transit</span></span><span className="shipment-eta">Today, 4:30 PM</span><button type="button" className="row-arrow" aria-label="View shipment TL-28491"><Icon name="arrow" size={16} /></button></div>
-            <div className="shipment-row"><span className="shipment-id"><span className="shipment-icon"><Icon name="package" size={16} /></span><span><strong>TL-28477</strong><small>Flatbed · Construction materials</small></span></span><span className="shipment-route">Austin, TX <b>→</b> Dallas, TX</span><span><span className="shipment-status booked"><i /> Confirmed</span></span><span className="shipment-eta">Tomorrow, 9:00 AM</span><button type="button" className="row-arrow" aria-label="View shipment TL-28477"><Icon name="arrow" size={16} /></button></div>
-          </div>
-        </section>
         <footer className="page-footer"><span>© {new Date().getFullYear()} Trucklink Logistics</span><span>Moving business forward, together.</span></footer>
       </main>
     </div>

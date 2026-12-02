@@ -1,0 +1,130 @@
+.transporter-workspace {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 12px;
+}
+
+.transporter-tabs {
+  display: flex;
+  width: fit-content;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #e8ece6;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.transporter-tabs button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #78847a;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.transporter-tabs button.selected {
+  border-color: #e8ede7;
+  background: #f7f8f6;
+  color: #3c6343;
+  font-weight: 650;
+}
+
+.transporter-workspace > .load-message {
+  margin: 0;
+}
+
+.fleet-card .booking-heading p {
+  margin-bottom: 0;
+}
+
+.profile-status {
+  color: #897b51;
+  font-size: 10px;
+  font-weight: 650;
+  text-transform: capitalize;
+}
+
+.profile-status-verified {
+  color: #527456;
+}
+
+.profile-status-suspended {
+  color: #a64e3c;
+}
+
+.transporter-profile-form {
+  margin-bottom: 18px;
+}
+
+.truck-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px;
+}
+
+.truck-form label,
+.fleet-truck-select {
+  display: grid;
+  gap: 6px;
+  color: #647168;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.truck-form input,
+.truck-form select,
+.fleet-truck-select select {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid #e4e9e2;
+  border-radius: 6px;
+  background: #fff;
+  color: #354139;
+  font: inherit;
+  font-size: 11px;
+}
+
+.fleet-truck {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #e9ede8;
+  border-radius: 8px;
+  background: #fcfdfb;
+}
+
+.fleet-truck > div {
+  display: grid;
+  gap: 4px;
+}
+
+.fleet-truck strong {
+  color: #435247;
+  font-size: 11px;
+}
+
+.fleet-truck small,
+.fleet-truck-status {
+  color: #839087;
+  font-size: 9px;
+  text-transform: capitalize;
+}
+
+.fleet-truck-select {
+  width: 145px;
+}
+
+@media (max-width: 620px) {
+  .truck-form {
+    grid-template-columns: 1fr;
+  }
+}

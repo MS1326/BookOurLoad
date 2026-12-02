@@ -2,6 +2,20 @@
   min-height: 100vh;
 }
 
+.auth-loading {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  color: #647168;
+  font-size: 13px;
+}
+
+.session-error {
+  margin: 0 0 8px;
+  color: #a64e3c;
+  font-size: 10px;
+}
+
 .app-shell {
   min-height: 100vh;
   background: #f7f8f6;
@@ -301,6 +315,11 @@
   border-radius: 50%;
   background: #699773;
   box-shadow: 0 0 0 3px #e6efe6;
+}
+
+.api-status-unavailable .status-dot {
+  background: #c17952;
+  box-shadow: 0 0 0 3px #f7ede6;
 }
 
 h1,
